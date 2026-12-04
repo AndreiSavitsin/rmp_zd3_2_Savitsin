@@ -3,9 +3,13 @@ package com.example.rmp_zd3_2_savitsin
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ProgressBar
+import android.widget.Spinner
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -21,8 +25,7 @@ class MainChannelsActivity : AppCompatActivity() {
     private lateinit var searchInput: EditText
     private lateinit var searchButton: Button
 
-    // Токен для тестирования
-    private val API_KEY = "b1fa276d"
+    private val API_KEY = "c37c57a5"
     private val BASE_URL = "https://www.omdbapi.com/"
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -36,35 +39,40 @@ class MainChannelsActivity : AppCompatActivity() {
 
         recyclerView.layoutManager = GridLayoutManager(this, 3)
 
-        // Кнопки каналов
-        findViewById<Button>(R.id.btn_action).setOnClickListener { loadMovies("Action") }
-        findViewById<Button>(R.id.btn_comedy).setOnClickListener { loadMovies("Comedy") }
-        findViewById<Button>(R.id.btn_scifi).setOnClickListener { loadMovies("Sci-Fi") }
+        // Настройка меню каналов (Spinner)
+        val spinner = findViewById<Spinner>(R.id.channel_spinner)
+        val channels = arrayOf("Боевики (Action)", "Комедии (Comedy)", "Фантастика (Sci-Fi)")
+        val adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, channels)
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        spinner.adapter = adapter
 
-        // Кнопка поиска
+        spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                when (position) {
+                    0 -> searchMovies("War")
+                    1 -> searchMovies("Funny")
+                    2 -> searchMovies("Star")
+                }
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+
+        // Ручной поиск
         searchButton.setOnClickListener {
             val query = searchInput.text.toString().trim()
             if (query.isNotEmpty()) {
                 searchMovies(query)
+            } else {
+                Toast.makeText(this, "Введите название фильма", Toast.LENGTH_SHORT).show()
             }
         }
-
-        // Загружаем дефолтный канал (Action)
-        loadMovies("Action")
-    }
-
-    private fun loadMovies(genre: String) {
-        val urlStr = "${BASE_URL}?s=$genre&type=movie&apikey=$API_KEY"
-        fetchMovies(urlStr)
     }
 
     private fun searchMovies(query: String) {
         val urlStr = "${BASE_URL}?s=$query&type=movie&apikey=$API_KEY"
-        fetchMovies(urlStr)
-    }
 
-    private fun fetchMovies(urlStr: String) {
         progressBar.visibility = View.VISIBLE
+        recyclerView.adapter = null
 
         thread {
             try {
@@ -75,7 +83,16 @@ class MainChannelsActivity : AppCompatActivity() {
                 val response = connection.inputStream.bufferedReader().use { it.readText() }
                 val jsonObject = JSONObject(response)
 
-                // Парсим список фильмов
+                // Если API вернул ошибку
+                if (jsonObject.has("Error")) {
+                    val errorMsg = jsonObject.getString("Error")
+                    runOnUiThread {
+                        progressBar.visibility = View.GONE
+                        Toast.makeText(this, "Ошибка API: $errorMsg", Toast.LENGTH_LONG).show()
+                    }
+                    return@thread
+                }
+
                 val moviesList = mutableListOf<Movie>()
                 if (jsonObject.has("Search")) {
                     val searchArray = jsonObject.getJSONArray("Search")
@@ -86,20 +103,18 @@ class MainChannelsActivity : AppCompatActivity() {
                                 imdbID = movieObj.getString("imdbID"),
                                 title = movieObj.getString("Title"),
                                 year = movieObj.getString("Year"),
-                                poster = movieObj.getString("Poster")
+                                poster = ""
                             )
                         )
                     }
                 }
 
-                // Обновляем UI в главном потоке
                 runOnUiThread {
                     progressBar.visibility = View.GONE
                     if (moviesList.isEmpty()) {
-                        recyclerView.adapter = null
+                        Toast.makeText(this, "По запросу '$query' ничего не найдено", Toast.LENGTH_SHORT).show()
                     } else {
                         recyclerView.adapter = MovieAdapter(moviesList) { movie ->
-                            // Переход на экран деталей
                             val intent = Intent(this, MovieDetailsActivity::class.java)
                             intent.putExtra("MOVIE_ID", movie.imdbID)
                             startActivity(intent)
@@ -108,7 +123,10 @@ class MainChannelsActivity : AppCompatActivity() {
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
-                runOnUiThread { progressBar.visibility = View.GONE }
+                runOnUiThread {
+                    progressBar.visibility = View.GONE
+                    Toast.makeText(this, "Ошибка: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+                }
             }
         }
     }

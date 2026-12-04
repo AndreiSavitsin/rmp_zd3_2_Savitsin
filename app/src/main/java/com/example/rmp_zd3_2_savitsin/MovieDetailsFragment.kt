@@ -14,7 +14,8 @@ import kotlin.concurrent.thread
 
 class MovieDetailsFragment : Fragment() {
 
-    private val API_KEY = "b1fa276d"
+
+    private val API_KEY = "c37c57a5"
 
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?,
@@ -26,7 +27,6 @@ class MovieDetailsFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        // Получаем ID фильма, переданный из Activity
         val movieId = arguments?.getString("MOVIE_ID") ?: return
 
         val titleView = view.findViewById<TextView>(R.id.details_title)
@@ -34,18 +34,14 @@ class MovieDetailsFragment : Fragment() {
         val plotView = view.findViewById<TextView>(R.id.details_plot)
         val posterView = view.findViewById<ImageView>(R.id.details_poster)
 
-        // Показываем индикатор загрузки
         titleView.text = "Загрузка..."
         infoView.text = ""
         plotView.text = ""
 
-        // Запускаем запрос в фоновом потоке
         thread {
             try {
-                val url = URL("https://www.omdbapi.com/?i=$movieId&apikey=$API_KEY")
+                val url = URL("${BASE_URL}?i=$movieId&apikey=$API_KEY")
                 val connection = url.openConnection() as HttpURLConnection
-                connection.requestMethod = "GET"
-
                 val response = connection.inputStream.bufferedReader().use { it.readText() }
                 val json = JSONObject(response)
 
@@ -55,21 +51,23 @@ class MovieDetailsFragment : Fragment() {
                 val plot = json.optString("Plot", "Описание отсутствует")
                 val rating = json.optString("imdbRating", "Нет")
 
-                // Обновляем UI в главном потоке
                 activity?.runOnUiThread {
                     titleView.text = title
                     infoView.text = "Год: $year | Жанр: $genre | Рейтинг IMDb: $rating"
                     plotView.text = plot
-
                     posterView.setImageResource(R.drawable.logo)
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
                 activity?.runOnUiThread {
                     titleView.text = "Ошибка загрузки"
-                    plotView.text = "Проверьте интернет-соединение."
+                    plotView.text = "Проверьте интернет-соединение или ключ API."
                 }
             }
         }
+    }
+
+    companion object {
+        private const val BASE_URL = "https://www.omdbapi.com/"
     }
 }
