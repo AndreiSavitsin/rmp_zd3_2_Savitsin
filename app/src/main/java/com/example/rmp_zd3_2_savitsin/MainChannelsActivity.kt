@@ -16,6 +16,8 @@ import androidx.recyclerview.widget.RecyclerView
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.Collator
+import java.util.Locale
 import kotlin.concurrent.thread
 
 class MainChannelsActivity : AppCompatActivity() {
@@ -28,6 +30,9 @@ class MainChannelsActivity : AppCompatActivity() {
     private val API_KEY = "c37c57a5"
     private val BASE_URL = "https://www.omdbapi.com/"
 
+    private var currentMovies: List<Movie> = emptyList()
+    private var sortAscending: Boolean = true
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main_channels)
@@ -39,7 +44,6 @@ class MainChannelsActivity : AppCompatActivity() {
 
         recyclerView.layoutManager = GridLayoutManager(this, 3)
 
-        // Настройка меню каналов (Spinner)
         val spinner = findViewById<Spinner>(R.id.channel_spinner)
         val channels = arrayOf("Боевики (Action)", "Комедии (Comedy)", "Фантастика (Sci-Fi)")
         val adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, channels)
@@ -57,7 +61,20 @@ class MainChannelsActivity : AppCompatActivity() {
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
 
-        // Ручной поиск
+        val sortSpinner = findViewById<Spinner>(R.id.sort_spinner)
+        val sortOptions = arrayOf("А-Я (по возрастанию)", "Я-А (по убыванию)")
+        val sortAdapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, sortOptions)
+        sortAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        sortSpinner.adapter = sortAdapter
+
+        sortSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                sortAscending = (position == 0)
+                applySort()
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+
         searchButton.setOnClickListener {
             val query = searchInput.text.toString().trim()
             if (query.isNotEmpty()) {
@@ -65,6 +82,24 @@ class MainChannelsActivity : AppCompatActivity() {
             } else {
                 Toast.makeText(this, "Введите название фильма", Toast.LENGTH_SHORT).show()
             }
+        }
+    }
+
+    private fun applySort() {
+        if (currentMovies.isEmpty()) return
+
+        val collator = Collator.getInstance(Locale.getDefault())
+        val comparator = Comparator<Movie> { a, b -> collator.compare(a.title, b.title) }
+        val sorted = if (sortAscending) {
+            currentMovies.sortedWith(comparator)
+        } else {
+            currentMovies.sortedWith(comparator.reversed())
+        }
+
+        recyclerView.adapter = MovieAdapter(sorted) { movie ->
+            val intent = Intent(this, MovieDetailsActivity::class.java)
+            intent.putExtra("MOVIE_ID", movie.imdbID)
+            startActivity(intent)
         }
     }
 
@@ -83,7 +118,6 @@ class MainChannelsActivity : AppCompatActivity() {
                 val response = connection.inputStream.bufferedReader().use { it.readText() }
                 val jsonObject = JSONObject(response)
 
-                // Если API вернул ошибку
                 if (jsonObject.has("Error")) {
                     val errorMsg = jsonObject.getString("Error")
                     runOnUiThread {
@@ -112,13 +146,12 @@ class MainChannelsActivity : AppCompatActivity() {
                 runOnUiThread {
                     progressBar.visibility = View.GONE
                     if (moviesList.isEmpty()) {
+                        currentMovies = emptyList()
+                        recyclerView.adapter = null
                         Toast.makeText(this, "По запросу '$query' ничего не найдено", Toast.LENGTH_SHORT).show()
                     } else {
-                        recyclerView.adapter = MovieAdapter(moviesList) { movie ->
-                            val intent = Intent(this, MovieDetailsActivity::class.java)
-                            intent.putExtra("MOVIE_ID", movie.imdbID)
-                            startActivity(intent)
-                        }
+                        currentMovies = moviesList
+                        applySort()
                     }
                 }
             } catch (e: Exception) {
